@@ -7,8 +7,6 @@ dependencies = [
     "pandas==2.3.3",
     "scikit-learn==1.6.1",
     "joblib>=1.4",
-    "euporie>=2.10.4",
-    "ipykernel>=6.29",
     "pyyaml>=6.0",
 ]
 
@@ -17,6 +15,10 @@ dev = [
     "ruff>=0.14",
     "mypy>=1.14",
     "types-pyyaml>=6.0",
+]
+notebook = [
+    "euporie>=2.10.4",
+    "ipykernel>=6.29",
 ]
 
 [tool.ruff]
