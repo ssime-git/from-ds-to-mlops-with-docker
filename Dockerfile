@@ -1,14 +1,20 @@
-FROM python:3.10-slim
+FROM ghcr.io/astral-sh/uv:python3.11-bookworm-slim AS builder
 
 WORKDIR /app
 
-COPY requirements.txt .
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev
 
-RUN pip install --no-cache-dir -r requirements.txt
+FROM python:3.11-slim
 
-COPY . .
+WORKDIR /app
+
+COPY --from=builder /app/.venv .venv
+COPY src ./src
+COPY config.yaml .
+
+ENV PATH="/app/.venv/bin:$PATH"
 
 VOLUME ["/app/data", "/app/models"]
 
-# Using 'sh -c' to chain the commands
-CMD ["sh", "-c", "python src/collect.py && python src/processing.py && python src/train.py && python src/eval.py"]
+CMD ["python", "src/main.py"]
