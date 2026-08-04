@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+notebooks/models/
+models/
+data/
+.ipynb_checkpoints/
