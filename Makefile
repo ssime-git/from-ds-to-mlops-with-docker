@@ -1,6 +1,7 @@
-.PHONY: sync notebook notebook-run run lint typecheck check clean clean-pycache
+.PHONY: sync notebook notebook-run run lint typecheck check clean clean-pycache docker-build docker-run
 
 NOTEBOOK := notebooks/overall_project.ipynb
+IMAGE := iris-pipeline
 
 sync:
 	uv sync
@@ -23,6 +24,12 @@ typecheck: sync
 	uv run mypy src
 
 check: lint typecheck
+
+docker-build:
+	docker build -t $(IMAGE) .
+
+docker-run:
+	docker run --rm --name iris-run $(IMAGE)
 
 clean-pycache:
 	find . -type d -name "__pycache__" -not -path "./.venv/*" -exec rm -rf {} +

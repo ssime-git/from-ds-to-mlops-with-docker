@@ -48,8 +48,8 @@ Measured: **451MB → 388MB** vs. an equivalent single-stage `pip install -r req
 ### How to run
 
 ```bash
-docker build -t iris-pipeline .
-docker run --rm --name iris-run iris-pipeline
+make docker-build
+make docker-run
 ```
 > `--rm` : automatically removes the container when it stops.
 > `--name iris-run` : gives a name to the container.
