@@ -18,14 +18,17 @@ The changes were:
 
 ## Dockerfile Breakdown
 
+The build uses a **multi-stage** Dockerfile with [`uv`](https://docs.astral.sh/uv/) to keep the final image as small as possible: dependencies are resolved and installed in a `builder` stage, and only the resulting virtual environment is copied into the final image (no `uv` binary, no build cache, no lockfile metadata at runtime).
+
 | Instruction | Code | Justification |
 | :--- | :--- | :--- |
-| **Base Image** | `FROM python:3.10-slim` | Uses a lightweight Debian-based Python image to reduce footprint. |
-| **Workdir** | `WORKDIR /app` | Sets a clean dedicated directory inside the container for all project files. |
-| **Copy Deps** | `COPY requirements.txt .` | Copies only the dependency list first to leverage Docker layer caching. |
-| **Install** | `RUN pip install --no-cache-dir -r requirements.txt` | Installs libraries without saving cache files, keeping the image small. |
-| **Copy Code** | `COPY . .` | Copies the rest of the source code and files into the container. |
-| **Execution** | `CMD ["sh", "-c", "python src/collect.py && ..."]` | Defines the default command to run the full pipeline sequentially. |
+| **Builder base** | `FROM ghcr.io/astral-sh/uv:python3.11-bookworm-slim AS builder` | Official `uv` image, used only to resolve and install dependencies. |
+| **Copy deps** | `COPY pyproject.toml uv.lock ./` | Copies only the dependency manifests first to leverage Docker layer caching. |
+| **Install** | `RUN uv sync --frozen --no-dev` | Installs the locked, runtime-only dependencies (excludes dev tools like `ruff`/`mypy` and the `notebook` group). |
+| **Final base** | `FROM python:3.11-slim` | Lightweight Debian-based Python image, without `uv` or build tooling. |
+| **Copy venv** | `COPY --from=builder /app/.venv .venv` | Carries over only the resolved virtual environment from the builder stage. |
+| **Copy code** | `COPY src ./src` + `COPY config.yaml .` | Copies just what's needed to run the pipeline — not the whole repo. |
+| **Execution** | `CMD ["python", "src/main.py"]` | Runs the full pipeline (collect -> processing -> train -> eval) via the single entry point. |
 
 ## How to run
 
