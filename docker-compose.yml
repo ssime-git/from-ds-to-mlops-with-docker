@@ -1,12 +1,13 @@
 services:
   collect:
     build: .
+    image: iris-pipeline
     command: python src/collect.py
     volumes:
       - ./data:/app/data
 
   process:
-    build: .
+    image: iris-pipeline
     command: python src/processing.py
     volumes:
       - ./data:/app/data
@@ -15,7 +16,7 @@ services:
         condition: service_completed_successfully
 
   train:
-    build: .
+    image: iris-pipeline
     command: python src/train.py
     volumes:
       - ./data:/app/data
@@ -25,7 +26,7 @@ services:
         condition: service_completed_successfully
 
   evaluate:
-    build: .
+    image: iris-pipeline
     command: python src/eval.py
     volumes:
       - ./data:/app/data

@@ -72,12 +72,13 @@ To manage these multiple containers and their shared volumes without manual inte
 services:
   collect:
     build: .
+    image: iris-pipeline
     command: python src/collect.py
     volumes:
       - ./data:/app/data
 
   process:
-    build: .
+    image: iris-pipeline
     command: python src/processing.py
     volumes:
       - ./data:/app/data
@@ -86,6 +87,20 @@ services:
         condition: service_completed_successfully
   # ... train, evaluate follow the same pattern
 ```
+
+### One shared image, not four
+
+A common Docker best practice is to give each pipeline step its own, minimal image — a lightweight base shared by steps with light dependencies, and a heavier specialized image only for steps that actually need it (e.g. a GPU-enabled training image). We checked whether that applies here:
+
+```bash
+grep -E "^import|^from" src/collect.py src/processing.py src/train.py src/eval.py
+```
+
+Every single step imports `scikit-learn` (and `pandas`): `collect` needs `sklearn.datasets`, `process` needs `sklearn.model_selection`, `train`/`eval` need `sklearn.ensemble`/`sklearn.metrics`. There is no real dependency boundary between the steps in this pipeline — splitting into separate images would duplicate the same heavy dependencies (scikit-learn drags in numpy/scipy) in every image, for zero size benefit and more Dockerfiles to maintain.
+
+So only `collect` declares `build: .`; the other three services reference the same `image: iris-pipeline` name without a `build:` key. Docker Compose builds it **once** (confirmed with `docker compose up --build`: a single `Building`/`Built` line, not four), and all four services run as containers from that one image. The architectural win of the multi-container setup here is **execution isolation and orchestration** (independent scaling, separate logs, `depends_on` sequencing) — not image size, since there's no dependency split to exploit.
+
+> If a future step needed genuinely different dependencies (e.g. a `collect` step just doing an HTTP fetch, with no `scikit-learn` at all), *then* splitting into a light base image + a heavier specialized one would pay off.
 
 ### How to run
 
