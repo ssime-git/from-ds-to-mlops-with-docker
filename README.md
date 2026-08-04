@@ -2,7 +2,14 @@
 
 > The goal of this repository is to demonstrate the transition from a Data Science workflow to a cleaner MLOps workflow using Docker.
 
-## 1. From Notebook to scripts
+## Roadmap
+
+1. Notebook → scripts
+2. Scripts → container
+3. Container → volumes
+4. Single container → multiple containers
+
+## 1. From Notebook to scripts ✅
 
 Using Jupyter notebooks is fine for development, but it's not production-ready. The code in the notebook is not modular and it's hard to maintain and test.
 
@@ -12,9 +19,9 @@ The code must be split into multiple scripts and is usually put in a `src` direc
 
 ![Better architecture in scripts](https://assets-datascientest.s3.eu-west-1.amazonaws.com/MLOPS/from_ds_to_mlops_with_docker/2_scripts_architecture.png)
 
-> This is the current state of the main branch.
+The pipeline is split into `src/collect.py` → `src/processing.py` → `src/train.py` → `src/eval.py`, orchestrated by `src/main.py`. Hardcoded paths and hyperparameters live in `config.yaml`, loaded via `src/config.py`.
 
-## 2. From scripts to container
+## 2. From scripts to container ✅
 
 At this step, the code is already looking better. It still needs to be put in a container to be run anywhere. This avoids problems linked to the environment or OS dependencies.
 
@@ -22,24 +29,71 @@ At this step, the code is already looking better. It still needs to be put in a 
 
 Now, sharing the container is easy, and the code will run on any machine. However, the output of the script is just a file, that is, by default, not saved.
 
-> This architecture is implemented in the `docker-one-container` branch.
+The build is a **multi-stage** Dockerfile using [`uv`](https://docs.astral.sh/uv/) to keep the image light: dependencies are resolved and installed in a `builder` stage, and only the resulting virtual environment is copied into the final image — no `uv` binary, no build cache, no lockfile metadata at runtime.
 
-## 3. From container to volumes
+| Instruction | Code | Justification |
+| :--- | :--- | :--- |
+| **Builder base** | `FROM ghcr.io/astral-sh/uv:python3.11-bookworm-slim AS builder` | Official `uv` image, used only to resolve and install dependencies. |
+| **Copy deps** | `COPY pyproject.toml uv.lock ./` | Copies only the dependency manifests first to leverage Docker layer caching. |
+| **Install** | `RUN uv sync --frozen --no-dev` | Installs the locked, runtime-only dependencies (excludes dev tools like `ruff`/`mypy` and the `notebook` group). |
+| **Final base** | `FROM python:3.11-slim` | Lightweight Debian-based Python image, without `uv` or build tooling. |
+| **Copy venv** | `COPY --from=builder /app/.venv .venv` | Carries over only the resolved virtual environment from the builder stage. |
+| **Copy code** | `COPY src ./src` + `COPY config.yaml .` | Copies just what's needed to run the pipeline — not the whole repo. |
+| **Execution** | `CMD ["python", "src/main.py"]` | Default command when the image is run standalone (`make docker-run`). Overridden per-service by `docker-compose.yml` on this branch — see step 4. |
+
+A `.dockerignore` keeps the build context small.
+
+## 3. From container to volumes ✅
 
 Containers are ephemeral. Any data created inside is trapped within it and will be permanently lost if the container is deleted. Volumes allow us to persist this data on the host machine and share it between different containers.
 
 ![One container architecture with volumes](https://assets-datascientest.s3.eu-west-1.amazonaws.com/MLOPS/from_ds_to_mlops_with_docker/4_docker_with_volume_architecture_v2.png)
 
-> This architecture is implemented in the `docker-one-container-with-volume` branch.
+On this branch, volumes are declared per-service in `docker-compose.yml` (see step 4 below) rather than globally in the `Dockerfile`, since each service only needs access to a subset of `./data`/`./models`.
 
-## 4. From a single container to multiple containers
+## 4. From a single container to multiple containers ✅
 
 This is completely satisfactory for a simple MLOps project. In a real-world, more complex scenario, modularity is key, and it is often preferable to have several containers instead of just one.
 
 This allows for a greater degree of flexibility and scalability, as each container can be independently scaled and managed.
 
-To manage these multiple containers and their shared volumes without manual intervention, we use Docker Compose. It acts as a manifest that describes how containers and volumes interact.
-
 ![Modular architecture](https://assets-datascientest.s3.eu-west-1.amazonaws.com/MLOPS/from_ds_to_mlops_with_docker/5_micro_services_architecture_v2.png)
 
-> This architecture is implemented in the `docker-multi-container` branch.
+To manage these multiple containers and their shared volumes without manual intervention, we use Docker Compose. It builds the same image once and starts one container per pipeline step, each running a single script via its own `command:`, sequenced with `depends_on: condition: service_completed_successfully`:
+
+| Service | Task | Shared volumes |
+| :--- | :--- | :--- |
+| `collect` | Data ingestion | `./data` |
+| `process` | Feature engineering | `./data` |
+| `train` | Model fitting | `./data`, `./models` |
+| `evaluate` | Performance metrics | `./data`, `./models` |
+
+```yaml
+services:
+  collect:
+    build: .
+    command: python src/collect.py
+    volumes:
+      - ./data:/app/data
+
+  process:
+    build: .
+    command: python src/processing.py
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      collect:
+        condition: service_completed_successfully
+  # ... train, evaluate follow the same pattern
+```
+
+### How to run
+
+```bash
+make compose-up     # or: docker compose up --build
+make compose-down    # or: docker compose down
+```
+
+Each service's logs are prefixed with its name in the output (`collect-1`, `process-1`, `train-1`, `evaluate-1`), and they run strictly in order — `process` won't start until `collect` exits successfully, and so on.
+
+> This architecture is overkill for a project this size, but the pattern is what lets you scale a single step independently (e.g. run several `collect` containers in parallel if you had several data sources).
