@@ -35,7 +35,7 @@ compose-up:
 	docker compose up --build
 
 compose-down:
-	docker compose down
+	docker compose down --rmi all
 
 clean-pycache:
 	find . -type d -name "__pycache__" -not -path "./.venv/*" -exec rm -rf {} +
