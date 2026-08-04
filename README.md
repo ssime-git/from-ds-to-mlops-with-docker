@@ -9,7 +9,7 @@
 3. Container → volumes
 4. Single container → multiple containers
 
-## 1. From Notebook to scripts ✅
+## 1. From Notebook to scripts ✅ (Done)
 
 Using Jupyter notebooks is fine for development, but it's not production-ready. The code in the notebook is not modular and it's hard to maintain and test.
 
@@ -21,7 +21,7 @@ The code must be split into multiple scripts and is usually put in a `src` direc
 
 The pipeline is split into `src/collect.py` → `src/processing.py` → `src/train.py` → `src/eval.py`, orchestrated by `src/main.py`. Hardcoded paths and hyperparameters live in `config.yaml`, loaded via `src/config.py`.
 
-## 2. From scripts to container ✅
+## 2. From scripts to container ✅ (Done)
 
 At this step, the code is already looking better. It still needs to be put in a container to be run anywhere. This avoids problems linked to the environment or OS dependencies.
 
@@ -43,7 +43,7 @@ The build is a **multi-stage** Dockerfile using [`uv`](https://docs.astral.sh/uv
 
 A `.dockerignore` keeps the build context small (excludes `.venv`, `.git`, `data`, `models`, `notebooks`, `__pycache__`).
 
-## 3. From container to volumes ✅
+## 3. From container to volumes ⬅️ (we are here)
 
 Containers are ephemeral. Any data created inside is trapped within it and will be permanently lost if the container is deleted. Volumes allow us to persist this data on the host machine and share it between different containers.
 
@@ -73,10 +73,10 @@ make docker-build   # or: docker build -t iris-pipeline .
 make docker-run     # anonymous volumes, not visible on the host
 
 # same result as docker compose, but with plain docker run (-v host:container)
-docker run --rm --name iris-run \
-  -v "$(pwd)/data:/app/data" \
-  -v "$(pwd)/models:/app/models" \
-  iris-pipeline
+#docker run --rm --name iris-run \
+#  -v "$(pwd)/data:/app/data" \
+#  -v "$(pwd)/models:/app/models" \
+#  iris-pipeline
 
 # cleaner: docker-compose.yml wraps the same -v flags above
 docker compose up
