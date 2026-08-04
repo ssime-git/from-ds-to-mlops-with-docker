@@ -1,4 +1,4 @@
-.PHONY: sync notebook notebook-run run lint typecheck check clean clean-pycache docker-build docker-run
+.PHONY: sync notebook notebook-run run lint typecheck check clean clean-pycache docker-build docker-run compose-up compose-down
 
 NOTEBOOK := notebooks/overall_project.ipynb
 IMAGE := iris-pipeline
@@ -30,6 +30,12 @@ docker-build:
 
 docker-run:
 	docker run --rm --name iris-run $(IMAGE)
+
+compose-up:
+	docker compose up --build
+
+compose-down:
+	docker compose down
 
 clean-pycache:
 	find . -type d -name "__pycache__" -not -path "./.venv/*" -exec rm -rf {} +
