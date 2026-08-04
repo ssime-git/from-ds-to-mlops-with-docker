@@ -72,7 +72,13 @@ services:
 make docker-build   # or: docker build -t iris-pipeline .
 make docker-run     # anonymous volumes, not visible on the host
 
-# cleaner: bind-mounted volumes visible in ./data and ./models
+# same result as docker compose, but with plain docker run (-v host:container)
+docker run --rm --name iris-run \
+  -v "$(pwd)/data:/app/data" \
+  -v "$(pwd)/models:/app/models" \
+  iris-pipeline
+
+# cleaner: docker-compose.yml wraps the same -v flags above
 docker compose up
 docker compose down
 ```
