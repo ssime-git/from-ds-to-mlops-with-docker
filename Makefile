@@ -5,10 +5,12 @@ NOTEBOOK := notebooks/overall_project.ipynb
 sync:
 	uv sync
 
-notebook: sync
+notebook:
+	uv sync --group notebook
 	uv run euporie-notebook $(NOTEBOOK)
 
-notebook-run: sync
+notebook-run:
+	uv sync --group notebook
 	uv run euporie-preview --run --no-save $(NOTEBOOK)
 
 run: sync
