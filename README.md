@@ -2,7 +2,14 @@
 
 > The goal of this repository is to demonstrate the transition from a Data Science workflow to a cleaner MLOps workflow using Docker.
 
-## 1. From Notebook to scripts
+## Roadmap
+
+1. Notebook → scripts
+2. Scripts → container
+3. Container → volumes
+4. Single container → multiple containers
+
+## 1. From Notebook to scripts ✅
 
 Using Jupyter notebooks is fine for development, but it's not production-ready. The code in the notebook is not modular and it's hard to maintain and test.
 
@@ -12,9 +19,9 @@ The code must be split into multiple scripts and is usually put in a `src` direc
 
 ![Better architecture in scripts](https://assets-datascientest.s3.eu-west-1.amazonaws.com/MLOPS/from_ds_to_mlops_with_docker/2_scripts_architecture.png)
 
-> This is the current state of the main branch.
+The pipeline is split into `src/collect.py` → `src/processing.py` → `src/train.py` → `src/eval.py`, orchestrated by `src/main.py`. Hardcoded paths and hyperparameters live in `config.yaml`, loaded via `src/config.py`.
 
-## 2. From scripts to container
+## 2. From scripts to container ✅
 
 At this step, the code is already looking better. It still needs to be put in a container to be run anywhere. This avoids problems linked to the environment or OS dependencies.
 
@@ -22,24 +29,54 @@ At this step, the code is already looking better. It still needs to be put in a 
 
 Now, sharing the container is easy, and the code will run on any machine. However, the output of the script is just a file, that is, by default, not saved.
 
-> This architecture is implemented in the `docker-one-container` branch.
+The build is a **multi-stage** Dockerfile using [`uv`](https://docs.astral.sh/uv/) to keep the image light: dependencies are resolved and installed in a `builder` stage, and only the resulting virtual environment is copied into the final image — no `uv` binary, no build cache, no lockfile metadata at runtime.
 
-## 3. From container to volumes
+| Instruction | Code | Justification |
+| :--- | :--- | :--- |
+| **Builder base** | `FROM ghcr.io/astral-sh/uv:python3.11-bookworm-slim AS builder` | Official `uv` image, used only to resolve and install dependencies. |
+| **Copy deps** | `COPY pyproject.toml uv.lock ./` | Copies only the dependency manifests first to leverage Docker layer caching. |
+| **Install** | `RUN uv sync --frozen --no-dev` | Installs the locked, runtime-only dependencies (excludes dev tools like `ruff`/`mypy` and the `notebook` group). |
+| **Final base** | `FROM python:3.11-slim` | Lightweight Debian-based Python image, without `uv` or build tooling. |
+| **Copy venv** | `COPY --from=builder /app/.venv .venv` | Carries over only the resolved virtual environment from the builder stage. |
+| **Copy code** | `COPY src ./src` + `COPY config.yaml .` | Copies just what's needed to run the pipeline — not the whole repo. |
+| **Execution** | `CMD ["python", "src/main.py"]` | Runs the full pipeline via the single entry point. |
+
+A `.dockerignore` keeps the build context small (excludes `.venv`, `.git`, `data`, `models`, `notebooks`, `__pycache__`).
+
+## 3. From container to volumes ✅
 
 Containers are ephemeral. Any data created inside is trapped within it and will be permanently lost if the container is deleted. Volumes allow us to persist this data on the host machine and share it between different containers.
 
 ![One container architecture with volumes](https://assets-datascientest.s3.eu-west-1.amazonaws.com/MLOPS/from_ds_to_mlops_with_docker/4_docker_with_volume_architecture_v2.png)
 
-> This architecture is implemented in the `docker-one-container-with-volume` branch.
+The Dockerfile now declares the two directories the pipeline writes to as volumes:
 
-## 4. From a single container to multiple containers
+```Dockerfile
+VOLUME ["/app/data", "/app/models"]
+```
 
-This is completely satisfactory for a simple MLOps project. In a real-world, more complex scenario, modularity is key, and it is often preferable to have several containers instead of just one.
+By default, Docker stores those volumes somewhere like `/var/lib/docker/volumes/...` on the host — not visible directly in the project folder. To make them land in `./data` and `./models` (visible in your editor), we use a `docker-compose.yml`:
 
-This allows for a greater degree of flexibility and scalability, as each container can be independently scaled and managed.
+```yaml
+services:
+  ml-pipeline:
+    build: .
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+```
 
-To manage these multiple containers and their shared volumes without manual intervention, we use Docker Compose. It acts as a manifest that describes how containers and volumes interact.
+### How to run
 
-![Modular architecture](https://assets-datascientest.s3.eu-west-1.amazonaws.com/MLOPS/from_ds_to_mlops_with_docker/5_micro_services_architecture_v2.png)
+```bash
+make docker-build   # or: docker build -t iris-pipeline .
+make docker-run     # anonymous volumes, not visible on the host
 
-> This architecture is implemented in the `docker-multi-container` branch.
+# cleaner: bind-mounted volumes visible in ./data and ./models
+docker compose up
+docker compose down
+```
+
+## 4. From a single container to multiple containers 🔜
+
+*Not yet implemented on this branch — see the `4_docker-multi-container` branch.*
