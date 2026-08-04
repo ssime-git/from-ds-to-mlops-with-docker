@@ -422,8 +422,6 @@ name = "from-ds-to-mlops-with-docker"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
-    { name = "euporie" },
-    { name = "ipykernel" },
     { name = "joblib" },
     { name = "pandas" },
     { name = "pyyaml" },
@@ -436,11 +434,13 @@ dev = [
     { name = "ruff" },
     { name = "types-pyyaml" },
 ]
+notebook = [
+    { name = "euporie" },
+    { name = "ipykernel" },
+]
 
 [package.metadata]
 requires-dist = [
-    { name = "euporie", specifier = ">=2.10.4" },
-    { name = "ipykernel", specifier = ">=6.29" },
     { name = "joblib", specifier = ">=1.4" },
     { name = "pandas", specifier = "==2.3.3" },
     { name = "pyyaml", specifier = ">=6.0" },
@@ -452,6 +452,10 @@ dev = [
     { name = "mypy", specifier = ">=1.14" },
     { name = "ruff", specifier = ">=0.14" },
     { name = "types-pyyaml", specifier = ">=6.0" },
+]
+notebook = [
+    { name = "euporie", specifier = ">=2.10.4" },
+    { name = "ipykernel", specifier = ">=6.29" },
 ]
 
 [[package]]
